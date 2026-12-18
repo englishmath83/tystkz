@@ -1,0 +1,1734 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>과제톡 (GwajeTalk) - 스마트 과제 일정 관리</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Pretendard & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Noto Sans KR', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        },
+                        kakao: {
+                            yellow: '#FEE500',
+                            brown: '#3C1E1E'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* 부드러운 전환 애니메이션 */
+        .fade-in {
+            animation: fadeIn 0.25s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+
+    <!-- 토스트 알림 컨테이너 -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 md:px-0"></div>
+
+    <!-- 커스텀 확인 모달 (alert/confirm 대체) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 fade-in">
+            <div class="flex items-center gap-3 mb-3">
+                <div id="confirm-icon-bg" class="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="confirm-title" class="text-lg font-bold text-slate-900">확인</h3>
+            </div>
+            <p id="confirm-message" class="text-sm text-slate-600 mb-6 leading-relaxed">정말 실행하시겠습니까?</p>
+            <div class="flex justify-end gap-2">
+                <button id="confirm-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">취소</button>
+                <button id="confirm-ok-btn" class="px-4 py-2.5 rounded-xl text-sm font-medium text-white bg-red-600 hover:bg-red-700 transition-colors">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 과제 상세/수정 모달 -->
+    <div id="edit-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-100 my-8 fade-in">
+            <div class="flex items-center justify-between mb-5 pb-3 border-b border-slate-100">
+                <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="edit-3" class="w-5 h-5 text-brand-600"></i>
+                    <span>과제 정보 수정</span>
+                </h3>
+                <button onclick="closeEditModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="edit-form" class="space-y-4">
+                <input type="hidden" id="edit-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">과목명 *</label>
+                    <input type="text" id="edit-subject" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm" placeholder="예: 자료구조론">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">과제 제목 *</label>
+                    <input type="text" id="edit-title" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm" placeholder="예: 연결리스트 구현 실습">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">제출 마감일 *</label>
+                        <input type="datetime-local" id="edit-deadline" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">진행 상태</label>
+                        <select id="edit-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm bg-white">
+                            <option value="미완료">미완료</option>
+                            <option value="진행 중">진행 중</option>
+                            <option value="완료">완료</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">과제 상세 내용</label>
+                    <textarea id="edit-description" rows="4" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm resize-none" placeholder="제출 형식, 파일명 규칙, 참고사항 등"></textarea>
+                </div>
+                <div class="flex items-center justify-between pt-4 border-t border-slate-100">
+                    <button type="button" onclick="deleteFromEditModal()" class="px-4 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition-colors flex items-center gap-1.5">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i> 삭제
+                    </button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="closeEditModal()" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">취소</button>
+                        <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 transition-colors shadow-xs">저장하기</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 사이드바 내비게이션 (데스크톱) -->
+    <aside class="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 z-30">
+        <div class="p-6 flex items-center gap-3 border-b border-slate-100">
+            <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm">
+                <i data-lucide="check-square" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg text-slate-900 tracking-tight leading-none">과제톡</h1>
+                <span class="text-[11px] font-medium text-slate-400">학생용 AI 과제 매니저</span>
+            </div>
+        </div>
+
+        <nav class="flex-1 p-4 space-y-1.5">
+            <button onclick="switchTab('dashboard')" data-nav="dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all bg-brand-50 text-brand-700">
+                <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                <span>홈 대시보드</span>
+            </button>
+            <button onclick="switchTab('kakao-ai')" data-nav="kakao-ai" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all">
+                <div class="w-5 h-5 rounded-md bg-kakao-yellow text-kakao-brown flex items-center justify-center">
+                    <i data-lucide="message-square-text" class="w-3.5 h-3.5"></i>
+                </div>
+                <span>카톡 공지 AI 등록</span>
+            </button>
+            <button onclick="switchTab('tasks')" data-nav="tasks" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all">
+                <i data-lucide="list-todo" class="w-5 h-5"></i>
+                <span>전체 과제 목록</span>
+                <span id="sidebar-pending-badge" class="ml-auto bg-brand-100 text-brand-700 text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+            </button>
+            <button onclick="switchTab('calendar')" data-nav="calendar" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all">
+                <i data-lucide="calendar" class="w-5 h-5"></i>
+                <span>과제 캘린더</span>
+            </button>
+        </nav>
+
+        <!-- 연동 안내 카드 (실제 기능 vs 대체/시뮬레이션 안내) -->
+        <div class="p-4 m-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs space-y-2">
+            <div class="font-semibold text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="info" class="w-3.5 h-3.5 text-brand-600"></i>
+                <span>연동 및 저장 안내</span>
+            </div>
+            <p class="text-slate-500 leading-relaxed">
+                • <strong>로컬 저장:</strong> 브라우저에 자동 저장되어 닫아도 유지됩니다.<br>
+                • <strong>카톡 연동:</strong> 보안 정책상 API 대신 <strong>공지 붙여넣기 + AI 분석</strong>으로 실제 동작합니다.
+            </p>
+        </div>
+    </aside>
+
+    <!-- 모바일 상단 헤더 -->
+    <header class="md:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-30">
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center">
+                <i data-lucide="check-square" class="w-4 h-4"></i>
+            </div>
+            <span class="font-bold text-base text-slate-900">과제톡</span>
+        </div>
+        <button onclick="switchTab('kakao-ai')" class="px-3 py-1.5 rounded-lg bg-kakao-yellow text-kakao-brown text-xs font-bold flex items-center gap-1.5 shadow-2xs">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> 공지 붙여넣기
+        </button>
+    </header>
+
+    <!-- 메인 콘텐츠 영역 -->
+    <main class="flex-1 md:pl-64 pb-24 md:pb-10">
+        <div class="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8">
+
+            <!-- ==========================================
+                 1. 홈 대시보드 뷰 (Dashboard)
+            ========================================== -->
+            <section id="view-dashboard" class="view-section space-y-6 fade-in">
+                <!-- 상단 인사 및 빠른 실행 버튼 -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs">
+                    <div>
+                        <p id="today-date-label" class="text-xs font-semibold text-brand-600 mb-1">2026년 12월 18일 금요일</p>
+                        <h2 class="text-xl sm:text-2xl font-bold text-slate-900">오늘의 과제 현황</h2>
+                        <p class="text-sm text-slate-500 mt-1">단톡방 공지를 붙여넣어 마감일을 놓치지 마세요.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2.5">
+                        <button onclick="switchTab('kakao-ai')" class="px-4 py-2.5 rounded-xl bg-kakao-yellow hover:brightness-95 text-kakao-brown font-bold text-sm flex items-center gap-2 transition-all shadow-2xs">
+                            <i data-lucide="message-square-plus" class="w-4 h-4"></i>
+                            <span>카톡 공지 분석 등록</span>
+                        </button>
+                        <button onclick="switchTab('kakao-ai', true)" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm flex items-center gap-2 transition-all">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            <span>직접 등록</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 요약 통계 카드 (전체 / 미완료 / 진행 중 / 완료) -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div onclick="filterTasksAndGo('all')" class="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 hover:border-brand-300 transition-all shadow-2xs">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-semibold text-slate-500">전체 과제</span>
+                            <span class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+                                <i data-lucide="layers" class="w-4 h-4"></i>
+                            </span>
+                        </div>
+                        <div class="text-2xl sm:text-3xl font-bold text-slate-900" id="stat-total">0</div>
+                    </div>
+
+                    <div onclick="filterTasksAndGo('in-progress')" class="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 hover:border-amber-300 transition-all shadow-2xs">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-semibold text-slate-500">진행 중인 과제</span>
+                            <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                                <i data-lucide="clock" class="w-4 h-4"></i>
+                            </span>
+                        </div>
+                        <div class="text-2xl sm:text-3xl font-bold text-amber-600" id="stat-active">0</div>
+                        <p class="text-[11px] text-slate-400 mt-1">미완료 + 진행 중</p>
+                    </div>
+
+                    <div onclick="filterTasksAndGo('urgent')" class="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 hover:border-rose-300 transition-all shadow-2xs">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-semibold text-slate-500">3일 이내 마감</span>
+                            <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+                                <i data-lucide="flame" class="w-4 h-4"></i>
+                            </span>
+                        </div>
+                        <div class="text-2xl sm:text-3xl font-bold text-rose-600" id="stat-urgent">0</div>
+                        <p class="text-[11px] text-slate-400 mt-1">오늘 마감 포함</p>
+                    </div>
+
+                    <div onclick="filterTasksAndGo('completed')" class="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 hover:border-emerald-300 transition-all shadow-2xs">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-semibold text-slate-500">완료한 과제</span>
+                            <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                            </span>
+                        </div>
+                        <div class="text-2xl sm:text-3xl font-bold text-emerald-600" id="stat-completed">0</div>
+                    </div>
+                </div>
+
+                <!-- 마감일 알림 섹션 (지남 / 오늘 마감 / 3일 이내 / 여유 있음) -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- 왼쪽 2칸: 긴급 & 오늘 마감 & 기한 초과 -->
+                    <div class="lg:col-span-2 space-y-5">
+                        <!-- 마감일 지난 미완료 과제 (있을 때만 강조 표시) -->
+                        <div id="overdue-section" class="hidden bg-red-50/80 border border-red-200 rounded-2xl p-5">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="text-sm font-bold text-red-800 flex items-center gap-2">
+                                    <i data-lucide="alert-circle" class="w-4 h-4 text-red-600"></i>
+                                    <span>마감일이 지난 미완료 과제</span>
+                                </h3>
+                                <span id="overdue-count" class="text-xs font-bold bg-red-200 text-red-800 px-2 py-0.5 rounded-full">0건</span>
+                            </div>
+                            <div id="overdue-list" class="space-y-2.5"></div>
+                        </div>
+
+                        <!-- 오늘 마감 & 3일 이내 임박 과제 -->
+                        <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
+                                        <span>오늘 해야 할 과제 & 마감 임박 (D-3 이내)</span>
+                                    </h3>
+                                </div>
+                                <button onclick="switchTab('tasks')" class="text-xs font-semibold text-brand-600 hover:underline">전체 보기</button>
+                            </div>
+                            <div id="urgent-list" class="space-y-3">
+                                <!-- 동적 렌더링 -->
+                            </div>
+                        </div>
+
+                        <!-- 여유 있는 과제 -->
+                        <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                                    <span>여유 있는 과제 (D-4 이상)</span>
+                                </h3>
+                            </div>
+                            <div id="relaxed-list" class="space-y-2.5">
+                                <!-- 동적 렌더링 -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 오른쪽 1칸: 미니 캘린더 & 과목별 현황 -->
+                    <div class="space-y-5">
+                        <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="text-sm font-bold text-slate-900">과목별 진행 현황</h3>
+                                <button onclick="switchTab('calendar')" class="text-xs font-semibold text-slate-500 hover:text-brand-600 flex items-center gap-1">
+                                    <span>달력 열기</span>
+                                    <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                            <div id="subject-summary-list" class="space-y-3">
+                                <!-- 동적 렌더링 -->
+                            </div>
+                        </div>
+
+                        <!-- 빠른 카카오톡 공지 붙여넣기 위젯 -->
+                        <div class="bg-gradient-to-br from-amber-50 to-yellow-50 border border-amber-200/80 rounded-2xl p-5">
+                            <div class="flex items-center gap-2 mb-2">
+                                <span class="px-2 py-0.5 rounded-md bg-kakao-yellow text-kakao-brown text-[11px] font-bold">카톡 공지 연동</span>
+                                <h3 class="text-sm font-bold text-slate-900">새 공지가 올라왔나요?</h3>
+                            </div>
+                            <p class="text-xs text-slate-600 mb-3 leading-relaxed">
+                                단톡방 공지를 복사해 붙여넣으면 AI가 과목과 마감일을 추출하고, 기존 과제 변경 사항까지 자동으로 찾아줍니다.
+                            </p>
+                            <button onclick="switchTab('kakao-ai')" class="w-full py-2.5 rounded-xl bg-kakao-brown text-white text-xs font-bold hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-kakao-yellow"></i>
+                                <span>공지 텍스트 분석하러 가기</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 2. 카카오톡 공지 AI 분석 & 과제 등록 뷰
+            ========================================== -->
+            <section id="view-kakao-ai" class="view-section hidden space-y-6 fade-in">
+                <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
+                        <div>
+                            <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2">
+                                <span>과제 등록 & 카카오톡 공지 AI 분석</span>
+                            </h2>
+                            <p class="text-sm text-slate-500 mt-1">단톡방 공지를 붙여넣어 자동 입력하거나, 아래 양식에 직접 입력해 등록하세요.</p>
+                        </div>
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-brand-700 text-xs font-semibold self-start">
+                            <i data-lucide="cpu" class="w-3.5 h-3.5"></i> Gemini AI 자동 분석 지원
+                        </span>
+                    </div>
+
+                    <!-- 카카오톡 공지 붙여넣기 영역 -->
+                    <div class="mt-5 bg-amber-50/60 border border-amber-200/80 rounded-2xl p-4 sm:p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                            <label for="kakao-raw-text" class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                                <span class="w-6 h-6 rounded-md bg-kakao-yellow text-kakao-brown flex items-center justify-center">
+                                    <i data-lucide="message-circle" class="w-4 h-4"></i>
+                                </span>
+                                <span>카카오톡 단체 채팅방 공지 붙여넣기</span>
+                            </label>
+                            <!-- 테스트용 샘플 공지 버튼 (실제 연동을 돕는 예시) -->
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" onclick="fillSampleNotice('new')" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-slate-700 hover:bg-amber-100/50 transition-colors">
+                                    샘플1: 새 과제 공지 넣기
+                                </button>
+                                <button type="button" onclick="fillSampleNotice('update')" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-slate-700 hover:bg-amber-100/50 transition-colors">
+                                    샘플2: 마감일 연장 공지 넣기
+                                </button>
+                            </div>
+                        </div>
+
+                        <textarea id="kakao-raw-text" rows="4" class="w-full p-3.5 rounded-xl bg-white border border-amber-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm leading-relaxed placeholder:text-slate-400" placeholder="여기에 카카오톡 단체 채팅방에서 복사한 과제 공지 내용을 그대로 붙여넣으세요.&#10;예) [운영체제] 3주차 프로세스 스케줄링 레포트 제출 안내입니다. 마감은 12월 21일 밤 11시 59분까지 LMS 업로드입니다."></textarea>
+
+                        <div class="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <p class="text-xs text-slate-500">
+                                * AI가 과목, 제목, 마감일, 내용을 추출하고 <strong>기존 등록 과제와의 변경 사항</strong>까지 자동으로 비교합니다.
+                            </p>
+                            <button type="button" id="analyze-btn" onclick="analyzeKakaoNotice()" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all shadow-xs shrink-0">
+                                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                                <span>AI로 공지 분석하기</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 기존 과제 변경 감지 알림 배너 (AI가 기존 과제와 일치/변경을 감지했을 때 표시) -->
+                    <div id="update-detection-box" class="hidden mt-5 bg-indigo-50 border-2 border-brand-500 rounded-2xl p-5 fade-in">
+                        <div class="flex items-start gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                <i data-lucide="git-compare" class="w-5 h-5"></i>
+                            </div>
+                            <div class="flex-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded-md bg-brand-600 text-white text-[11px] font-bold">기존 과제 변경 감지</span>
+                                    <h4 class="text-base font-bold text-slate-900">이미 등록된 과제와 유사한 공지입니다!</h4>
+                                </div>
+                                <p id="update-diff-summary" class="text-sm text-slate-700 mt-1.5 leading-relaxed"></p>
+
+                                <!-- 기존 정보 vs 변경된 정보 비교 테이블 -->
+                                <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border border-indigo-100 text-xs">
+                                    <div>
+                                        <span class="font-bold text-slate-400 block mb-1">기존 등록된 일정</span>
+                                        <div id="existing-task-preview" class="text-slate-600 space-y-1"></div>
+                                    </div>
+                                    <div class="sm:border-l sm:border-slate-100 sm:pl-3">
+                                        <span class="font-bold text-brand-600 block mb-1">공지에서 분석된 새 일정</span>
+                                        <div id="new-task-preview" class="text-slate-900 font-medium space-y-1"></div>
+                                    </div>
+                                </div>
+
+                                <div class="mt-4 flex flex-wrap gap-2.5">
+                                    <button type="button" onclick="applyDetectedUpdate()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
+                                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                                        <span>중복 없이 기존 과제 일정으로 업데이트</span>
+                                    </button>
+                                    <button type="button" onclick="dismissDetectedUpdate()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-medium transition-colors">
+                                        별도의 새 과제로 등록하기
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 확인 및 수정 후 등록 폼 -->
+                    <form id="create-task-form" class="mt-6 pt-6 border-t border-slate-100 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                                <i data-lucide="file-check-2" class="w-5 h-5 text-brand-600"></i>
+                                <span>과제 상세 정보 확인 및 등록</span>
+                            </h3>
+                            <button type="button" onclick="resetCreateForm()" class="text-xs text-slate-400 hover:text-slate-600">입력 초기화</button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="input-subject" class="block text-xs font-semibold text-slate-700 mb-1.5">과목명 *</label>
+                                <input type="text" id="input-subject" list="subject-suggestions" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm" placeholder="예: 데이터베이스설계">
+                                <datalist id="subject-suggestions"></datalist>
+                            </div>
+                            <div>
+                                <label for="input-deadline" class="block text-xs font-semibold text-slate-700 mb-1.5">제출 마감일 및 시간 *</label>
+                                <input type="datetime-local" id="input-deadline" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div class="sm:col-span-2">
+                                <label for="input-title" class="block text-xs font-semibold text-slate-700 mb-1.5">과제 제목 *</label>
+                                <input type="text" id="input-title" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm" placeholder="예: ER 다이어그램 작성 및 정규화 보고서">
+                            </div>
+                            <div>
+                                <label for="input-status" class="block text-xs font-semibold text-slate-700 mb-1.5">초기 진행 상태</label>
+                                <select id="input-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm bg-white">
+                                    <option value="미완료">미완료</option>
+                                    <option value="진행 중">진행 중</option>
+                                    <option value="완료">완료</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="input-description" class="block text-xs font-semibold text-slate-700 mb-1.5">과제 내용 및 제출 유의사항</label>
+                            <textarea id="input-description" rows="4" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm resize-none" placeholder="제출 방법(LMS, 이메일 등), 파일 형식, 분량 등 공지 세부 내용을 입력하세요."></textarea>
+                        </div>
+
+                        <div class="pt-2 flex justify-end gap-3">
+                            <button type="submit" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                                <span>과제 목록 및 달력에 등록하기</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 3. 전체 과제 목록 관리 뷰 (Task List)
+            ========================================== -->
+            <section id="view-tasks" class="view-section hidden space-y-5 fade-in">
+                <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-bold text-slate-900">전체 과제 관리</h2>
+                            <p class="text-sm text-slate-500">상태를 변경하거나 클릭하여 세부 내용을 수정할 수 있습니다.</p>
+                        </div>
+                        <button onclick="switchTab('kakao-ai')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto">
+                            <i data-lucide="plus" class="w-4 h-4"></i> 새 과제 추가
+                        </button>
+                    </div>
+
+                    <!-- 필터 & 검색 바 -->
+                    <div class="flex flex-col md:flex-row gap-3 pt-2">
+                        <!-- 상태 필터 탭 -->
+                        <div class="flex p-1 bg-slate-100 rounded-xl overflow-x-auto shrink-0">
+                            <button onclick="setTaskFilter('all')" data-filter="all" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition-all">전체</button>
+                            <button onclick="setTaskFilter('in-progress')" data-filter="in-progress" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all">진행 중/미완료</button>
+                            <button onclick="setTaskFilter('urgent')" data-filter="urgent" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all">마감 임박</button>
+                            <button onclick="setTaskFilter('completed')" data-filter="completed" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all">완료됨</button>
+                        </div>
+
+                        <!-- 과목 필터 & 검색어 -->
+                        <div class="flex flex-1 gap-2">
+                            <select id="subject-filter-select" onchange="renderTaskList()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 bg-white outline-none focus:border-brand-500">
+                                <option value="all">모든 과목</option>
+                            </select>
+                            <div class="relative flex-1">
+                                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                <input type="text" id="task-search-input" oninput="renderTaskList()" placeholder="과제 제목 또는 내용 검색..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 과제 리스트 컨테이너 -->
+                <div id="full-task-list" class="space-y-3">
+                    <!-- 동적 렌더링 -->
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 4. 월별 캘린더 뷰 (Calendar)
+            ========================================== -->
+            <section id="view-calendar" class="view-section hidden space-y-5 fade-in">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- 월별 달력 카드 -->
+                    <div class="lg:col-span-2 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-2xs">
+                        <div class="flex items-center justify-between mb-5">
+                            <div class="flex items-center gap-3">
+                                <h2 id="calendar-month-title" class="text-lg sm:text-xl font-bold text-slate-900">2026년 12월</h2>
+                                <button onclick="goToTodayCalendar()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition-colors">오늘</button>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="changeCalendarMonth(-1)" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600" aria-label="이전 달">
+                                    <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="changeCalendarMonth(1)" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600" aria-label="다음 달">
+                                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 요일 헤더 -->
+                        <div class="grid grid-cols-7 text-center text-xs font-bold text-slate-400 pb-2 border-b border-slate-100">
+                            <div class="text-rose-500">일</div>
+                            <div>월</div>
+                            <div>화</div>
+                            <div>수</div>
+                            <div>목</div>
+                            <div>금</div>
+                            <div class="text-blue-500">토</div>
+                        </div>
+
+                        <!-- 날짜 그리드 -->
+                        <div id="calendar-grid" class="grid grid-cols-7 gap-1 sm:gap-1.5 mt-2">
+                            <!-- 동적 렌더링 -->
+                        </div>
+
+                        <!-- 범례 -->
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-brand-600"></span> 오늘 날짜</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-rose-100 border border-rose-300"></span> 마감 임박(D-3 이내)</span>
+                            <span>* 과목별로 고유 색상이 자동 배정됩니다.</span>
+                        </div>
+                    </div>
+
+                    <!-- 선택한 날짜의 과제 목록 패널 -->
+                    <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col">
+                        <div class="pb-3 border-b border-slate-100 flex items-center justify-between">
+                            <div>
+                                <span class="text-xs font-semibold text-brand-600">선택된 날짜</span>
+                                <h3 id="selected-date-title" class="text-base font-bold text-slate-900 mt-0.5">2026년 12월 18일</h3>
+                            </div>
+                            <button onclick="addTaskOnSelectedDate()" class="p-2 rounded-xl bg-brand-50 text-brand-600 hover:bg-brand-100 transition-colors" title="이 날짜에 과제 추가">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <div id="selected-date-tasks" class="flex-1 mt-4 space-y-3 overflow-y-auto max-h-[420px]">
+                            <!-- 동적 렌더링 -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- 모바일 하단 탭 바 -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex justify-around items-center py-2 px-1 z-30">
+        <button onclick="switchTab('dashboard')" data-nav="dashboard" class="nav-btn flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-brand-600">
+            <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+            <span class="text-[10px] font-bold">홈</span>
+        </button>
+        <button onclick="switchTab('kakao-ai')" data-nav="kakao-ai" class="nav-btn flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-slate-500">
+            <i data-lucide="sparkles" class="w-5 h-5"></i>
+            <span class="text-[10px] font-medium">공지분석/등록</span>
+        </button>
+        <button onclick="switchTab('tasks')" data-nav="tasks" class="nav-btn flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-slate-500">
+            <i data-lucide="list-todo" class="w-5 h-5"></i>
+            <span class="text-[10px] font-medium">과제목록</span>
+        </button>
+        <button onclick="switchTab('calendar')" data-nav="calendar" class="nav-btn flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-slate-500">
+            <i data-lucide="calendar" class="w-5 h-5"></i>
+            <span class="text-[10px] font-medium">캘린더</span>
+        </button>
+    </nav>
+
+    <script>
+        // =========================================================================
+        // 1. 전역 상태 및 데이터 모델 (LocalStorage 영구 저장)
+        // =========================================================================
+        const STORAGE_KEY = 'gwajetalk_tasks_v1';
+        let tasks = [];
+        let currentTab = 'dashboard';
+        let currentTaskFilter = 'all';
+
+        // 캘린더 상태 (실제 현재 날짜 기준 초기화)
+        const todayReal = new Date();
+        let calYear = todayReal.getFullYear();
+        let calMonth = todayReal.getMonth(); // 0-indexed
+        let selectedDateStr = formatDateYMD(todayReal);
+
+        // AI 변경 감지 임시 저장 객체
+        let pendingDetectedUpdate = null;
+
+        // 과목별 색상 팔레트 (일관된 해시 매핑)
+        const SUBJECT_COLORS = [
+            { bg: 'bg-indigo-100', text: 'text-indigo-700', border: 'border-indigo-200', dot: 'bg-indigo-500' },
+            { bg: 'bg-emerald-100', text: 'text-emerald-700', border: 'border-emerald-200', dot: 'bg-emerald-500' },
+            { bg: 'bg-amber-100', text: 'text-amber-800', border: 'border-amber-200', dot: 'bg-amber-500' },
+            { bg: 'bg-rose-100', text: 'text-rose-700', border: 'border-rose-200', dot: 'bg-rose-500' },
+            { bg: 'bg-sky-100', text: 'text-sky-700', border: 'border-sky-200', dot: 'bg-sky-500' },
+            { bg: 'bg-purple-100', text: 'text-purple-700', border: 'border-purple-200', dot: 'bg-purple-500' },
+            { bg: 'bg-teal-100', text: 'text-teal-700', border: 'border-teal-200', dot: 'bg-teal-500' },
+        ];
+
+        function getSubjectColor(subject) {
+            if (!subject) return SUBJECT_COLORS[0];
+            let hash = 0;
+            for (let i = 0; i < subject.length; i++) {
+                hash = subject.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            return SUBJECT_COLORS[Math.abs(hash) % SUBJECT_COLORS.length];
+        }
+
+        // 초기 샘플 데이터 생성 (첫 방문 시 사용자가 기능을 즉시 체험할 수 있도록 구성)
+        function getInitialSampleTasks() {
+            const now = new Date();
+            const addDays = (days, hour = 23, min = 59) => {
+                const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour, min);
+                return toLocalISOString(d);
+            };
+
+            return [
+                {
+                    id: 'sample-1',
+                    subject: '운영체제',
+                    title: '프로세스 스케줄링 시뮬레이터 구현',
+                    description: 'Round Robin 및 SJF 알고리즘 C/Python 구현 후 결과 보고서 PDF로 LMS 제출.',
+                    deadline: addDays(0, 23, 59), // 오늘 마감
+                    status: '진행 중',
+                    createdAt: new Date().toISOString()
+                },
+                {
+                    id: 'sample-2',
+                    subject: '데이터베이스',
+                    title: '쇼핑몰 ER 다이어그램 및 정규화 보고서',
+                    description: '3차 정규화까지 완료된 ERD 이미지와 테이블 명세서 제출.',
+                    deadline: addDays(2, 18, 0), // 2일 뒤 마감
+                    status: '미완료',
+                    createdAt: new Date().toISOString()
+                },
+                {
+                    id: 'sample-3',
+                    subject: '소프트웨어공학',
+                    title: '팀 프로젝트 요구사항 정의서(SRS) 초안',
+                    description: '팀장 대표 제출, 유스케이스 다이어그램 필수 포함.',
+                    deadline: addDays(5, 23, 59), // 5일 뒤 마감
+                    status: '미완료',
+                    createdAt: new Date().toISOString()
+                },
+                {
+                    id: 'sample-4',
+                    subject: '컴퓨터네트워크',
+                    title: 'Wireshark 패킷 분석 실습 2주차',
+                    description: 'HTTP/DNS 패킷 캡처 화면 첨부 및 질문 5개 답변 작성.',
+                    deadline: addDays(-2, 23, 59), // 2일 전 완료됨
+                    status: '완료',
+                    createdAt: new Date().toISOString()
+                }
+            ];
+        }
+
+        function loadTasks() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    tasks = JSON.parse(saved);
+                } else {
+                    tasks = getInitialSampleTasks();
+                    saveTasks();
+                }
+            } catch (e) {
+                console.error('로컬 스토리지 로드 오류:', e);
+                tasks = [];
+            }
+        }
+
+        function saveTasks() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+            } catch (e) {
+                showToast('데이터 저장 중 오류가 발생했습니다.', 'error');
+            }
+        }
+
+        // =========================================================================
+        // 2. 날짜 유틸리티 및 D-Day 계산 (실제 현재 시각 기준)
+        // =========================================================================
+        function toLocalISOString(date) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        }
+
+        function formatDateYMD(date) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+        }
+
+        function formatKoreanDateTime(isoStr) {
+            if (!isoStr) return '기한 미정';
+            const d = new Date(isoStr);
+            if (isNaN(d.getTime())) return isoStr;
+            const days = ['일', '월', '화', '수', '목', '금', '토'];
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${d.getMonth() + 1}월 ${d.getDate()}일(${days[d.getDay()]}) ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+
+        // 남은 기간 계산: 'overdue'(지남), 'today'(오늘 마감), 'soon'(1~3일 이내), 'relaxed'(4일 이상)
+        function getDeadlineInfo(deadlineStr, status) {
+            const now = new Date();
+            const target = new Date(deadlineStr);
+
+            // 날짜 자정 기준 일수 차이 계산
+            const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const targetMidnight = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+            const diffDays = Math.round((targetMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
+
+            if (status === '완료') {
+                return { category: 'completed', label: '제출 완료', badgeClass: 'bg-emerald-100 text-emerald-700', diffDays };
+            }
+
+            if (target < now && diffDays < 0) {
+                return {
+                    category: 'overdue',
+                    label: `기한 지남 (D+${Math.abs(diffDays)})`,
+                    badgeClass: 'bg-red-100 text-red-700 border border-red-200',
+                    diffDays
+                };
+            }
+
+            if (diffDays === 0) {
+                const isPastHour = target < now;
+                return {
+                    category: 'today',
+                    label: isPastHour ? '오늘 마감(시간 경과)' : '오늘 마감 (D-Day)',
+                    badgeClass: 'bg-rose-600 text-white font-bold',
+                    diffDays: 0
+                };
+            }
+
+            if (diffDays > 0 && diffDays <= 3) {
+                return {
+                    category: 'soon',
+                    label: `D-${diffDays} (임박)`,
+                    badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200 font-bold',
+                    diffDays
+                };
+            }
+
+            return {
+                category: 'relaxed',
+                label: `D-${diffDays}`,
+                badgeClass: 'bg-slate-100 text-slate-600',
+                diffDays
+            };
+        }
+
+        // =========================================================================
+        // 3. Gemini AI 기반 카카오톡 공지 분석 및 변경 사항 비교
+        // =========================================================================
+        function fillSampleNotice(type) {
+            const textarea = document.getElementById('kakao-raw-text');
+            if (type === 'new') {
+                const future = new Date();
+                future.setDate(future.getDate() + 4);
+                textarea.value = `[인공지능개론 공지]\n안녕하세요 조교입니다. 이번 주 실습 과제 안내드립니다.\n- 과제명: 선형 회귀 모델 경사하강법 직접 구현\n- 제출기한: ${future.getFullYear()}년 ${future.getMonth() + 1}월 ${future.getDate()}일 23:59까지\n- 내용: Jupyter Notebook(.ipynb) 파일과 실행 결과 캡처본을 사이버캠퍼스 과제함에 업로드해주세요.`;
+            } else if (type === 'update') {
+                const extended = new Date();
+                extended.setDate(extended.getDate() + 3);
+                textarea.value = `[운영체제 긴급 공지]\n학생들의 요청이 많아 '프로세스 스케줄링 시뮬레이터 구현' 과제 제출 마감일을 ${extended.getFullYear()}년 ${extended.getMonth() + 1}월 ${extended.getDate()}일 밤 11시 59분으로 연장합니다! 코드 주석 상세히 달아서 제출하세요.`;
+            }
+            textarea.focus();
+        }
+
+        async function analyzeKakaoNotice() {
+            const rawText = document.getElementById('kakao-raw-text').value.trim();
+            if (!rawText) {
+                showToast('카카오톡 공지 내용을 먼저 붙여넣어 주세요.', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('analyze-btn');
+            const originalHTML = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI가 공지를 분석 중입니다...</span>`;
+            lucide.createIcons();
+
+            const nowISO = toLocalISOString(new Date());
+            const existingTasksSummary = tasks.map(t => ({
+                id: t.id,
+                subject: t.subject,
+                title: t.title,
+                deadline: t.deadline,
+                description: t.description
+            }));
+
+            const systemPrompt = `당신은 대학생 및 고등학생의 카카오톡 단체 채팅방 과제 공지를 분석하는 전문 AI 비서입니다.
+현재 기준 시각은 ${nowISO} 입니다.
+사용자가 붙여넣은 공지 텍스트에서 다음 정보를 정확히 추출하세요:
+1. subject: 과목명 (공지에 명시되지 않았다면 문맥상 유추하거나 '일반과제'로 표기)
+2. title: 핵심 과제 제목
+3. deadline: 제출 마감일시 (반드시 'YYYY-MM-DDTHH:mm' 형식, 연도가 없으면 현재 연도 기준, 시간 언급이 없으면 '23:59'로 설정)
+4. description: 제출 방식, 파일 형식, 요구사항 등 핵심 요약
+5. isUpdate: 기존 등록된 과제 목록(${JSON.stringify(existingTasksSummary)}) 중 동일한 과제에 대한 기한 연장, 정정, 변경 공지인지 여부 (true/false)
+6. matchedTaskId: isUpdate가 true일 경우 일치하는 기존 과제의 id (없으면 빈 문자열)
+7. changeSummary: 기존 과제와 비교했을 때 무엇이 어떻게 변경되었는지 한국어 한 문장으로 설명 (신규 과제면 빈 문자열)`;
+
+            const payload = {
+                contents: [{ parts: [{ text: `다음 카카오톡 공지 내용을 분석해줘:\n\n${rawText}` }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            subject: { type: "STRING" },
+                            title: { type: "STRING" },
+                            deadline: { type: "STRING" },
+                            description: { type: "STRING" },
+                            isUpdate: { type: "BOOLEAN" },
+                            matchedTaskId: { type: "STRING" },
+                            changeSummary: { type: "STRING" }
+                        },
+                        required: ["subject", "title", "deadline", "description", "isUpdate", "matchedTaskId", "changeSummary"]
+                    }
+                }
+            };
+
+            try {
+                const parsed = await callGeminiWithBackoff(payload);
+                applyAnalyzedResult(parsed);
+            } catch (error) {
+                console.warn('Gemini API 호출 실패, 로컬 스마트 파서로 대체 실행:', error);
+                // API 연결이 제한된 오프라인/환경에서도 실제 동작하도록 지능형 규칙 기반 폴백 파서 실행
+                const fallbackResult = fallbackParseNotice(rawText);
+                applyAnalyzedResult(fallbackResult);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHTML;
+                lucide.createIcons();
+            }
+        }
+
+        // Exponential Backoff 적용 Gemini API 호출
+        async function callGeminiWithBackoff(payload) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            const delays = [1000, 2000, 4000];
+
+            for (let attempt = 0; attempt <= delays.length; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const data = await response.json();
+                    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!text) throw new Error('Empty response');
+                    return JSON.parse(text);
+                } catch (err) {
+                    if (attempt === delays.length) throw err;
+                    await new Promise(res => setTimeout(res, delays[attempt]));
+                }
+            }
+        }
+
+        // 로컬 폴백 파서 (네트워크 불가 시에도 한국어 카톡 공지 패턴 인식)
+        function fallbackParseNotice(text) {
+            let subject = '일반과제';
+            const bracketMatch = text.match(/\[([^\]]+)\]/);
+            if (bracketMatch) {
+                subject = bracketMatch[1].replace(/공지|긴급|안내|과제/g, '').trim() || bracketMatch[1].trim();
+            }
+
+            // 날짜 파싱 (M월 D일)
+            const now = new Date();
+            let year = now.getFullYear();
+            let month = now.getMonth() + 1;
+            let day = now.getDate() + 3;
+            let hour = 23;
+            let minute = 59;
+
+            const dateMatch = text.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+            if (dateMatch) {
+                month = parseInt(dateMatch[1], 10);
+                day = parseInt(dateMatch[2], 10);
+            }
+            const timeMatch = text.match(/(\d{1,2})\s*[:시]\s*(\d{1,2})?/);
+            if (timeMatch) {
+                let h = parseInt(timeMatch[1], 10);
+                if (text.includes('밤') || text.includes('오후') || text.includes('PM')) {
+                    if (h < 12) h += 12;
+                }
+                hour = h;
+                minute = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
+            }
+
+            const pad = (n) => String(n).padStart(2, '0');
+            const deadline = `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}`;
+
+            // 제목 추출
+            let title = '새 과제';
+            const titleLine = text.match(/(?:과제명|제목)\s*[:：]\s*(.+)/);
+            const quoteMatch = text.match(/['"]([^'"]+)['"]/);
+            if (titleLine) {
+                title = titleLine[1].trim();
+            } else if (quoteMatch) {
+                title = quoteMatch[1].trim();
+            } else {
+                const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+                title = (lines[1] || lines[0]).replace(/\[[^\]]+\]/g, '').slice(0, 35);
+            }
+
+            // 기존 과제 유사도 비교 (과목명 또는 제목 키워드 겹침)
+            let isUpdate = false;
+            let matchedTaskId = '';
+            let changeSummary = '';
+
+            for (const t of tasks) {
+                const sameSubject = t.subject.includes(subject) || subject.includes(t.subject);
+                const sameTitle = t.title.includes(title) || title.includes(t.title) || text.includes(t.title);
+                if ((sameSubject && sameTitle) || (sameTitle && title.length >= 4)) {
+                    isUpdate = true;
+                    matchedTaskId = t.id;
+                    changeSummary = `기존 '${t.subject} - ${t.title}' 과제의 마감 기한 또는 세부 안내가 변경되었습니다.`;
+                    break;
+                }
+            }
+
+            return {
+                subject,
+                title,
+                deadline,
+                description: text,
+                isUpdate,
+                matchedTaskId,
+                changeSummary
+            };
+        }
+
+        function applyAnalyzedResult(result) {
+            document.getElementById('input-subject').value = result.subject || '';
+            document.getElementById('input-title').value = result.title || '';
+            if (result.deadline && result.deadline.length >= 16) {
+                document.getElementById('input-deadline').value = result.deadline.slice(0, 16);
+            }
+            document.getElementById('input-description').value = result.description || '';
+
+            const updateBox = document.getElementById('update-detection-box');
+            if (result.isUpdate && result.matchedTaskId) {
+                const existing = tasks.find(t => t.id === result.matchedTaskId);
+                if (existing) {
+                    pendingDetectedUpdate = {
+                        existingId: existing.id,
+                        newData: result
+                    };
+                    document.getElementById('update-diff-summary').textContent =
+                        result.changeSummary || '기존에 등록된 과제와 동일한 과제로 확인되었습니다. 중복 등록 대신 기존 일정을 업데이트할 수 있습니다.';
+                    document.getElementById('existing-task-preview').innerHTML = `
+                        <div>• 과목/제목: ${escapeHTML(existing.subject)} - ${escapeHTML(existing.title)}</div>
+                        <div>• 기존 마감: <strong>${formatKoreanDateTime(existing.deadline)}</strong></div>
+                    `;
+                    document.getElementById('new-task-preview').innerHTML = `
+                        <div>• 과목/제목: ${escapeHTML(result.subject)} - ${escapeHTML(result.title)}</div>
+                        <div>• 변경 마감: <strong class="text-brand-600">${formatKoreanDateTime(result.deadline)}</strong></div>
+                    `;
+                    updateBox.classList.remove('hidden');
+                    showToast('기존 과제 변경 사항이 감지되었습니다! 상단 비교창을 확인하세요.', 'info');
+                    return;
+                }
+            }
+
+            pendingDetectedUpdate = null;
+            updateBox.classList.add('hidden');
+            showToast('AI 분석이 완료되었습니다. 아래 내용을 확인 후 등록하세요!', 'success');
+        }
+
+        function applyDetectedUpdate() {
+            if (!pendingDetectedUpdate) return;
+            const idx = tasks.findIndex(t => t.id === pendingDetectedUpdate.existingId);
+            if (idx === -1) return;
+
+            const updatedSubject = document.getElementById('input-subject').value.trim();
+            const updatedTitle = document.getElementById('input-title').value.trim();
+            const updatedDeadline = document.getElementById('input-deadline').value;
+            const updatedDesc = document.getElementById('input-description').value.trim();
+
+            if (!updatedSubject || !updatedTitle || !updatedDeadline) {
+                showToast('과목명, 제목, 마감일을 모두 입력해주세요.', 'warning');
+                return;
+            }
+
+            tasks[idx] = {
+                ...tasks[idx],
+                subject: updatedSubject,
+                title: updatedTitle,
+                deadline: updatedDeadline,
+                description: updatedDesc
+            };
+
+            saveTasks();
+            resetCreateForm();
+            refreshAllViews();
+            showToast('중복 없이 기존 과제 일정이 성공적으로 업데이트되었습니다!', 'success');
+            switchTab('dashboard');
+        }
+
+        function dismissDetectedUpdate() {
+            pendingDetectedUpdate = null;
+            document.getElementById('update-detection-box').classList.add('hidden');
+            showToast('별도의 신규 과제로 등록하도록 전환했습니다.', 'info');
+        }
+
+        // =========================================================================
+        // 4. 과제 CRUD (생성, 조회, 수정, 삭제, 상태 토글)
+        // =========================================================================
+        document.getElementById('create-task-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const subject = document.getElementById('input-subject').value.trim();
+            const title = document.getElementById('input-title').value.trim();
+            const deadline = document.getElementById('input-deadline').value;
+            const status = document.getElementById('input-status').value;
+            const description = document.getElementById('input-description').value.trim();
+
+            if (!subject || !title || !deadline) {
+                showToast('필수 항목(과목명, 제목, 마감일)을 입력해주세요.', 'warning');
+                return;
+            }
+
+            // 동일 과목 + 동일 제목 중복 방지 확인
+            const duplicate = tasks.find(t =>
+                t.subject.toLowerCase() === subject.toLowerCase() &&
+                t.title.toLowerCase() === title.toLowerCase()
+            );
+
+            if (duplicate) {
+                openConfirmModal(
+                    '동일한 과제가 이미 있습니다',
+                    `이미 '${duplicate.subject} - ${duplicate.title}' 과제가 등록되어 있습니다. 새로 추가하는 대신 기존 과제의 마감일과 내용으로 덮어쓸까요?`,
+                    () => {
+                        duplicate.deadline = deadline;
+                        duplicate.description = description;
+                        duplicate.status = status;
+                        saveTasks();
+                        resetCreateForm();
+                        refreshAllViews();
+                        showToast('기존 과제가 중복 없이 업데이트되었습니다.', 'success');
+                        switchTab('dashboard');
+                    },
+                    '기존 과제 업데이트',
+                    'bg-brand-600 hover:bg-brand-700'
+                );
+                return;
+            }
+
+            const newTask = {
+                id: 'task-' + Date.now(),
+                subject,
+                title,
+                deadline,
+                status,
+                description,
+                createdAt: new Date().toISOString()
+            };
+
+            tasks.push(newTask);
+            saveTasks();
+            resetCreateForm();
+            refreshAllViews();
+            showToast('새 과제가 목록과 달력에 등록되었습니다!', 'success');
+            switchTab('dashboard');
+        });
+
+        function resetCreateForm() {
+            document.getElementById('create-task-form').reset();
+            document.getElementById('kakao-raw-text').value = '';
+            document.getElementById('update-detection-box').classList.add('hidden');
+            pendingDetectedUpdate = null;
+            setDefaultCreateDeadline();
+        }
+
+        function setDefaultCreateDeadline(customDateYMD = null) {
+            const d = customDateYMD ? new Date(customDateYMD + 'T23:59') : new Date();
+            if (!customDateYMD) {
+                d.setDate(d.getDate() + 1);
+                d.setHours(23, 59, 0, 0);
+            }
+            document.getElementById('input-deadline').value = toLocalISOString(d);
+        }
+
+        // 완료 체크박스 토글
+        function toggleTaskComplete(id, event) {
+            if (event) event.stopPropagation();
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+
+            task.status = task.status === '완료' ? '진행 중' : '완료';
+            saveTasks();
+            refreshAllViews();
+            showToast(task.status === '완료' ? '과제를 완료 처리했습니다!' : '과제를 다시 진행 중으로 변경했습니다.', 'success');
+        }
+
+        // 상태 직접 변경 (드롭다운)
+        function changeTaskStatus(id, newStatus, event) {
+            if (event) event.stopPropagation();
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+            task.status = newStatus;
+            saveTasks();
+            refreshAllViews();
+            showToast(`상태가 '${newStatus}'(으)로 변경되었습니다.`, 'info');
+        }
+
+        // 수정 모달 열기
+        function openEditModal(id) {
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+
+            document.getElementById('edit-id').value = task.id;
+            document.getElementById('edit-subject').value = task.subject;
+            document.getElementById('edit-title').value = task.title;
+            document.getElementById('edit-deadline').value = task.deadline.slice(0, 16);
+            document.getElementById('edit-status').value = task.status;
+            document.getElementById('edit-description').value = task.description || '';
+
+            const modal = document.getElementById('edit-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeEditModal() {
+            const modal = document.getElementById('edit-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        document.getElementById('edit-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-id').value;
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+
+            task.subject = document.getElementById('edit-subject').value.trim();
+            task.title = document.getElementById('edit-title').value.trim();
+            task.deadline = document.getElementById('edit-deadline').value;
+            task.status = document.getElementById('edit-status').value;
+            task.description = document.getElementById('edit-description').value.trim();
+
+            saveTasks();
+            closeEditModal();
+            refreshAllViews();
+            showToast('과제 정보가 수정되었습니다.', 'success');
+        });
+
+        function deleteTask(id, event) {
+            if (event) event.stopPropagation();
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+
+            openConfirmModal(
+                '과제 삭제',
+                `'${task.subject} - ${task.title}' 과제를 정말 삭제하시겠습니까? 삭제 후에는 복구할 수 없습니다.`,
+                () => {
+                    tasks = tasks.filter(t => t.id !== id);
+                    saveTasks();
+                    closeEditModal();
+                    refreshAllViews();
+                    showToast('과제가 삭제되었습니다.', 'info');
+                }
+            );
+        }
+
+        function deleteFromEditModal() {
+            const id = document.getElementById('edit-id').value;
+            deleteTask(id);
+        }
+
+        // =========================================================================
+        // 5. 화면 렌더링 (대시보드, 과제 목록, 캘린더)
+        // =========================================================================
+        function refreshAllViews() {
+            // 마감일 오름차순 정렬
+            tasks.sort((a, b) => new Date(a.deadline) - new Date(b.deadline));
+
+            updateSubjectOptions();
+            renderDashboard();
+            renderTaskList();
+            renderCalendar();
+            lucide.createIcons();
+        }
+
+        function updateSubjectOptions() {
+            const subjects = [...new Set(tasks.map(t => t.subject).filter(Boolean))];
+
+            // 입력 자동완성 datalist
+            const datalist = document.getElementById('subject-suggestions');
+            datalist.innerHTML = subjects.map(s => `<option value="${escapeHTML(s)}">`).join('');
+
+            // 과제 목록 필터 select
+            const select = document.getElementById('subject-filter-select');
+            const currentVal = select.value;
+            select.innerHTML = `<option value="all">모든 과목 (${subjects.length})</option>` +
+                subjects.map(s => `<option value="${escapeHTML(s)}">${escapeHTML(s)}</option>`).join('');
+            if (subjects.includes(currentVal)) select.value = currentVal;
+        }
+
+        // 5-1. 대시보드 렌더링
+        function renderDashboard() {
+            // 오늘 날짜 표시
+            const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+            const now = new Date();
+            document.getElementById('today-date-label').textContent =
+                `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 ${days[now.getDay()]}`;
+
+            const total = tasks.length;
+            const completed = tasks.filter(t => t.status === '완료').length;
+            const activeTasks = tasks.filter(t => t.status !== '완료');
+
+            const overdueTasks = [];
+            const urgentTasks = []; // 오늘 마감 + 3일 이내
+            const relaxedTasks = []; // 4일 이상
+
+            activeTasks.forEach(t => {
+                const info = getDeadlineInfo(t.deadline, t.status);
+                if (info.category === 'overdue') overdueTasks.push(t);
+                else if (info.category === 'today' || info.category === 'soon') urgentTasks.push(t);
+                else relaxedTasks.push(t);
+            });
+
+            // 상단 통계 수치 업데이트
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-active').textContent = activeTasks.length;
+            document.getElementById('stat-urgent').textContent = urgentTasks.length;
+            document.getElementById('stat-completed').textContent = completed;
+            document.getElementById('sidebar-pending-badge').textContent = activeTasks.length;
+
+            // 마감일 지난 과제 섹션
+            const overdueSection = document.getElementById('overdue-section');
+            const overdueList = document.getElementById('overdue-list');
+            if (overdueTasks.length > 0) {
+                overdueSection.classList.remove('hidden');
+                document.getElementById('overdue-count').textContent = `${overdueTasks.length}건`;
+                overdueList.innerHTML = overdueTasks.map(t => createTaskCardHTML(t, true)).join('');
+            } else {
+                overdueSection.classList.add('hidden');
+            }
+
+            // 오늘 마감 & D-3 임박 과제
+            const urgentList = document.getElementById('urgent-list');
+            if (urgentTasks.length > 0) {
+                urgentList.innerHTML = urgentTasks.map(t => createTaskCardHTML(t)).join('');
+            } else {
+                urgentList.innerHTML = `
+                    <div class="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                        <p class="text-sm font-medium text-slate-600">3일 이내 마감되는 급한 과제가 없습니다 🎉</p>
+                        <p class="text-xs text-slate-400 mt-1">여유 있는 과제를 미리 준비해보세요.</p>
+                    </div>`;
+            }
+
+            // 여유 있는 과제
+            const relaxedList = document.getElementById('relaxed-list');
+            if (relaxedTasks.length > 0) {
+                relaxedList.innerHTML = relaxedTasks.map(t => createTaskCardHTML(t)).join('');
+            } else {
+                relaxedList.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">D-4 이상 여유 있는 과제가 없습니다.</p>`;
+            }
+
+            // 과목별 현황 요약
+            const subjectSummary = document.getElementById('subject-summary-list');
+            const subjects = [...new Set(tasks.map(t => t.subject))];
+            if (subjects.length === 0) {
+                subjectSummary.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">등록된 과목이 없습니다.</p>`;
+            } else {
+                subjectSummary.innerHTML = subjects.map(sub => {
+                    const subTasks = tasks.filter(t => t.subject === sub);
+                    const subDone = subTasks.filter(t => t.status === '완료').length;
+                    const pct = Math.round((subDone / subTasks.length) * 100);
+                    const color = getSubjectColor(sub);
+                    return `
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-bold text-slate-700 flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-full ${color.dot}"></span>
+                                    ${escapeHTML(sub)}
+                                </span>
+                                <span class="text-slate-500 font-medium">${subDone}/${subTasks.length} 완료</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div class="h-full ${color.dot} transition-all duration-300" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        // 공통 과제 카드 HTML 생성기
+        function createTaskCardHTML(task, isOverdueStyle = false) {
+            const color = getSubjectColor(task.subject);
+            const dInfo = getDeadlineInfo(task.deadline, task.status);
+            const isDone = task.status === '완료';
+
+            return `
+                <div onclick="openEditModal('${task.id}')" class="group cursor-pointer p-3.5 sm:p-4 rounded-xl border ${isOverdueStyle ? 'bg-white border-red-200' : 'bg-white border-slate-200/90 hover:border-brand-300'} transition-all flex items-start gap-3 shadow-2xs">
+                    <!-- 완료 체크 버튼 -->
+                    <button type="button" onclick="toggleTaskComplete('${task.id}', event)" class="mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${isDone ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 hover:border-brand-500 text-transparent'}" title="완료 상태 전환">
+                        <i data-lucide="check" class="w-3.5 h-3.5 stroke-[3]"></i>
+                    </button>
+
+                    <!-- 과제 핵심 정보 -->
+                    <div class="flex-1 min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${color.bg} ${color.text}">
+                                ${escapeHTML(task.subject)}
+                            </span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] ${dInfo.badgeClass}">
+                                ${dInfo.label}
+                            </span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-medium ${getStatusBadgeStyle(task.status)}">
+                                ${task.status}
+                            </span>
+                        </div>
+                        <h4 class="text-sm sm:text-base font-bold truncate ${isDone ? 'line-through text-slate-400' : 'text-slate-900 group-hover:text-brand-700'}">
+                            ${escapeHTML(task.title)}
+                        </h4>
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500">
+                            <span class="flex items-center gap-1">
+                                <i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-slate-400"></i>
+                                ${formatKoreanDateTime(task.deadline)}
+                            </span>
+                            ${task.description ? `<span class="truncate max-w-xs text-slate-400">• ${escapeHTML(task.description)}</span>` : ''}
+                        </div>
+                    </div>
+
+                    <!-- 빠른 상태 변경 및 삭제 액션 -->
+                    <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                        <select onchange="changeTaskStatus('${task.id}', this.value, event)" aria-label="진행 상태 선택" class="hidden sm:block text-xs font-medium px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 outline-none focus:border-brand-500">
+                            <option value="미완료" ${task.status === '미완료' ? 'selected' : ''}>미완료</option>
+                            <option value="진행 중" ${task.status === '진행 중' ? 'selected' : ''}>진행 중</option>
+                            <option value="완료" ${task.status === '완료' ? 'selected' : ''}>완료</option>
+                        </select>
+                        <button type="button" onclick="deleteTask('${task.id}', event)" class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors" title="삭제">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getStatusBadgeStyle(status) {
+            if (status === '완료') return 'bg-emerald-50 text-emerald-700';
+            if (status === '진행 중') return 'bg-amber-50 text-amber-700';
+            return 'bg-slate-100 text-slate-600';
+        }
+
+        // 5-2. 전체 과제 목록 렌더링
+        function setTaskFilter(filter) {
+            currentTaskFilter = filter;
+            document.querySelectorAll('.filter-pill').forEach(btn => {
+                if (btn.dataset.filter === filter) {
+                    btn.className = 'filter-pill px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition-all';
+                } else {
+                    btn.className = 'filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all';
+                }
+            });
+            renderTaskList();
+        }
+
+        function filterTasksAndGo(filter) {
+            switchTab('tasks');
+            setTaskFilter(filter);
+        }
+
+        function renderTaskList() {
+            const container = document.getElementById('full-task-list');
+            const subjectFilter = document.getElementById('subject-filter-select').value;
+            const searchQuery = document.getElementById('task-search-input').value.trim().toLowerCase();
+
+            const filtered = tasks.filter(t => {
+                // 상태/긴급 필터
+                if (currentTaskFilter === 'in-progress' && t.status === '완료') return false;
+                if (currentTaskFilter === 'completed' && t.status !== '완료') return false;
+                if (currentTaskFilter === 'urgent') {
+                    const info = getDeadlineInfo(t.deadline, t.status);
+                    if (t.status === '완료' || (info.category !== 'today' && info.category !== 'soon' && info.category !== 'overdue')) {
+                        return false;
+                    }
+                }
+
+                // 과목 필터
+                if (subjectFilter !== 'all' && t.subject !== subjectFilter) return false;
+
+                // 검색어 필터
+                if (searchQuery) {
+                    const matchTitle = t.title.toLowerCase().includes(searchQuery);
+                    const matchSub = t.subject.toLowerCase().includes(searchQuery);
+                    const matchDesc = (t.description || '').toLowerCase().includes(searchQuery);
+                    if (!matchTitle && !matchSub && !matchDesc) return false;
+                }
+
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-slate-200/80 p-12 text-center">
+                        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="inbox" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-slate-800">조건에 맞는 과제가 없습니다</h3>
+                        <p class="text-xs text-slate-500 mt-1">필터를 변경하거나 새로운 과제를 등록해보세요.</p>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = filtered.map(t => {
+                    const info = getDeadlineInfo(t.deadline, t.status);
+                    return createTaskCardHTML(t, info.category === 'overdue');
+                }).join('');
+            }
+            lucide.createIcons();
+        }
+
+        // 5-3. 월별 캘린더 렌더링
+        function changeCalendarMonth(delta) {
+            calMonth += delta;
+            if (calMonth < 0) {
+                calMonth = 11;
+                calYear--;
+            } else if (calMonth > 11) {
+                calMonth = 0;
+                calYear++;
+            }
+            renderCalendar();
+            lucide.createIcons();
+        }
+
+        function goToTodayCalendar() {
+            const now = new Date();
+            calYear = now.getFullYear();
+            calMonth = now.getMonth();
+            selectedDateStr = formatDateYMD(now);
+            renderCalendar();
+            lucide.createIcons();
+        }
+
+        function selectCalendarDate(dateStr) {
+            selectedDateStr = dateStr;
+            renderCalendar();
+            lucide.createIcons();
+        }
+
+        function addTaskOnSelectedDate() {
+            switchTab('kakao-ai');
+            setDefaultCreateDeadline(selectedDateStr);
+            showToast(`${selectedDateStr} 마감일로 설정되었습니다.`, 'info');
+        }
+
+        function renderCalendar() {
+            document.getElementById('calendar-month-title').textContent = `${calYear}년 ${calMonth + 1}월`;
+
+            const firstDayOfMonth = new Date(calYear, calMonth, 1).getDay();
+            const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+            const todayStr = formatDateYMD(new Date());
+
+            const grid = document.getElementById('calendar-grid');
+            let cellsHTML = '';
+
+            // 빈 칸 채우기
+            for (let i = 0; i < firstDayOfMonth; i++) {
+                cellsHTML += `<div class="min-h-[72px] sm:min-h-[88px] rounded-xl bg-slate-50/50"></div>`;
+            }
+
+            // 날짜 셀 생성
+            for (let day = 1; day <= daysInMonth; day++) {
+                const pad = (n) => String(n).padStart(2, '0');
+                const dateStr = `${calYear}-${pad(calMonth + 1)}-${pad(day)}`;
+                const isToday = dateStr === todayStr;
+                const isSelected = dateStr === selectedDateStr;
+
+                // 해당 날짜가 마감일인 과제 찾기
+                const dayTasks = tasks.filter(t => t.deadline && t.deadline.startsWith(dateStr));
+                const hasUrgent = dayTasks.some(t => {
+                    const info = getDeadlineInfo(t.deadline, t.status);
+                    return t.status !== '완료' && (info.category === 'today' || info.category === 'soon' || info.category === 'overdue');
+                });
+
+                let cellBorder = 'border-slate-100 hover:border-brand-300 bg-white';
+                if (isSelected) cellBorder = 'border-2 border-brand-600 bg-brand-50/30';
+                else if (hasUrgent) cellBorder = 'border-rose-200 bg-rose-50/30';
+
+                const badgesHTML = dayTasks.slice(0, 2).map(t => {
+                    const color = getSubjectColor(t.subject);
+                    const doneClass = t.status === '완료' ? 'opacity-50 line-through' : '';
+                    return `
+                        <div class="text-[10px] px-1.5 py-0.5 rounded truncate font-semibold ${color.bg} ${color.text} ${doneClass}" title="[${escapeHTML(t.subject)}] ${escapeHTML(t.title)}">
+                            ${escapeHTML(t.subject)}
+                        </div>
+                    `;
+                }).join('');
+
+                const moreHTML = dayTasks.length > 2
+                    ? `<div class="text-[10px] text-slate-400 font-bold pl-1">+${dayTasks.length - 2}건</div>`
+                    : '';
+
+                cellsHTML += `
+                    <div onclick="selectCalendarDate('${dateStr}')" class="cursor-pointer min-h-[72px] sm:min-h-[88px] p-1.5 rounded-xl border ${cellBorder} transition-all flex flex-col justify-between">
+                        <div class="flex items-center justify-between">
+                            <span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${isToday ? 'bg-brand-600 text-white' : 'text-slate-700'}">
+                                ${day}
+                            </span>
+                            ${dayTasks.length > 0 ? `<span class="sm:hidden w-1.5 h-1.5 rounded-full bg-brand-600"></span>` : ''}
+                        </div>
+                        <div class="space-y-1 mt-1">
+                            ${badgesHTML}
+                            ${moreHTML}
+                        </div>
+                    </div>
+                `;
+            }
+
+            grid.innerHTML = cellsHTML;
+            renderSelectedDatePanel();
+        }
+
+        function renderSelectedDatePanel() {
+            const [y, m, d] = selectedDateStr.split('-');
+            document.getElementById('selected-date-title').textContent = `${y}년 ${parseInt(m)}월 ${parseInt(d)}일 마감 과제`;
+
+            const dayTasks = tasks.filter(t => t.deadline && t.deadline.startsWith(selectedDateStr));
+            const container = document.getElementById('selected-date-tasks');
+
+            if (dayTasks.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 px-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                        <p class="text-sm font-medium text-slate-600">이 날짜에 마감인 과제가 없습니다.</p>
+                        <button onclick="addTaskOnSelectedDate()" class="mt-3 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-brand-400 text-xs font-bold text-brand-600 transition-colors">
+                            + 이 날짜에 과제 추가하기
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = dayTasks.map(t => {
+                const color = getSubjectColor(t.subject);
+                const isDone = t.status === '완료';
+                return `
+                    <div onclick="openEditModal('${t.id}')" class="cursor-pointer p-3.5 rounded-xl border border-slate-200 hover:border-brand-300 bg-white transition-all space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${color.bg} ${color.text}">${escapeHTML(t.subject)}</span>
+                            <button type="button" onclick="toggleTaskComplete('${t.id}', event)" class="text-xs font-semibold px-2 py-0.5 rounded-md ${isDone ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600 hover:bg-brand-100 hover:text-brand-700'}">
+                                ${isDone ? '✓ 완료됨' : '완료 체크'}
+                            </button>
+                        </div>
+                        <h4 class="text-sm font-bold ${isDone ? 'line-through text-slate-400' : 'text-slate-900'}">${escapeHTML(t.title)}</h4>
+                        <p class="text-xs text-slate-500 flex items-center gap-1">
+                            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                            <span>마감 시간: ${formatKoreanDateTime(t.deadline)}</span>
+                        </p>
+                        ${t.description ? `<p class="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg line-clamp-2">${escapeHTML(t.description)}</p>` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // 6. 내비게이션, 토스트 알림, 커스텀 모달 유틸리티
+        // =========================================================================
+        function switchTab(tabName, focusManualInput = false) {
+            currentTab = tabName;
+
+            document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
+            const targetSection = document.getElementById(`view-${tabName}`);
+            if (targetSection) targetSection.classList.remove('hidden');
+
+            // 데스크톱 & 모바일 내비게이션 활성화 스타일 업데이트
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const isTarget = btn.dataset.nav === tabName;
+                if (btn.closest('aside')) {
+                    btn.className = isTarget
+                        ? 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all bg-brand-50 text-brand-700'
+                        : 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all';
+                } else {
+                    btn.className = isTarget
+                        ? 'nav-btn flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-brand-600 font-bold'
+                        : 'nav-btn flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-slate-500 font-medium';
+                }
+            });
+
+            if (tabName === 'kakao-ai' && focusManualInput) {
+                setTimeout(() => document.getElementById('input-subject').focus(), 100);
+            }
+
+            refreshAllViews();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const styles = {
+                success: 'bg-slate-900 text-white border-slate-800',
+                error: 'bg-red-600 text-white border-red-700',
+                warning: 'bg-amber-500 text-white border-amber-600',
+                info: 'bg-brand-600 text-white border-brand-700'
+            };
+
+            const icons = {
+                success: 'check-circle',
+                error: 'alert-circle',
+                warning: 'alert-triangle',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium fade-in ${styles[type] || styles.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
+                <span class="flex-1">${escapeHTML(message)}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-6px)';
+                toast.style.transition = 'all 0.2s ease';
+                setTimeout(() => toast.remove(), 220);
+            }, 3200);
+        }
+
+        function openConfirmModal(title, message, onConfirm, okText = '삭제', okClass = 'bg-red-600 hover:bg-red-700') {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+            okBtn.textContent = okText;
+            okBtn.className = `px-4 py-2.5 rounded-xl text-sm font-semibold text-white transition-colors ${okClass}`;
+
+            const cleanup = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                okBtn.onclick = null;
+                cancelBtn.onclick = null;
+            };
+
+            okBtn.onclick = () => {
+                cleanup();
+                onConfirm();
+            };
+            cancelBtn.onclick = cleanup;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // 앱 초기화
+        window.addEventListener('DOMContentLoaded', () => {
+            loadTasks();
+            setDefaultCreateDeadline();
+            refreshAllViews();
+        });
+    </script>
+</body>
+</html>
